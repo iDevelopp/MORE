@@ -15,7 +15,7 @@ var GROUP_DEFS = [
   { k: "autre", label: "Autre", col: "#888888" }
 ];
 var GROUP_WORDS = [
-  ["cardio", ["tapis de course","course a pied","running","velo","bike","rameur","elliptique","cardio","treadmill","marche rapide"]],
+  ["cardio", ["tapis de course","course a pied","running"," velo","bike","rameur","elliptique","cardio","treadmill","marche rapide"]],
   ["abdos", ["abdo","crunch","gainage","core","planche","plank","releve"]],
   ["jambes", ["leg","jambe","adduct","abduct","squat","mollet","calf","cuisse","fess","glute","hip"]],
   ["epaules", ["shoulder","epaule","deltoid","elevation"]],
@@ -25,7 +25,7 @@ var GROUP_WORDS = [
 ];
 function gdef(k){ return GROUP_DEFS.find(function(g){ return g.k === k; }) || null; }
 function guessGroup(name){
-  var p = plain(name);
+  var p = " " + plain(name);   /* « velo » seulement en début de mot : « développé » le contient aussi */
   for (var i = 0; i < GROUP_WORDS.length; i++) if (GROUP_WORDS[i][1].some(function(w){ return p.indexOf(w) >= 0; })) return GROUP_WORDS[i][0];
   return null;
 }

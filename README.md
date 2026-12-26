@@ -1,139 +1,128 @@
-# MORE — My Own Rep Evolution
+# MORE: an end-to-end encrypted workout log
 
-**Version 1.1 (V1.1)** · Application web privée de suivi de musculation · *Uplift yourself.*
+[![CI](https://github.com/iDevelopp/MORE/actions/workflows/ci.yml/badge.svg)](https://github.com/iDevelopp/MORE/actions/workflows/ci.yml)
 
-MORE est un carnet d'entraînement pensé pour l'iPhone : on note ses séances (machines, haltères, tapis de sol, tapis de course) et on suit sa progression en courbes. L'app fonctionne entièrement dans le navigateur, s'ajoute à l'écran d'accueil comme une vraie application et peut, en option, se synchroniser avec un projet Supabase, avec un chiffrement de bout en bout.
+MORE (*My Own Rep Evolution*) is a web app for logging gym sessions and following progress, designed for a phone and
+installable on its home screen. It is written in plain JavaScript with **no runtime dependency and no build step**.
+Data is encrypted on the device; an optional Supabase project synchronises several devices without being able to read
+anything. The interface is in French.
 
-> Projet personnel à usage privé. Code propriétaire, tous droits réservés — voir [LICENSE](LICENSE).
+![Progress, exercise details and guided session screens, with invented data](docs/screenshots.png)
 
----
+> **Proprietary software.** The code is public so that it can be read, but no licence to use, copy or modify it is
+> granted: see [LICENSE](LICENSE).
 
-## Fonctionnalités
+## Features
 
-- **Saisie par type d'exercice** : Machine, Haltères, Tapis de sol (séries + durée, poids facultatif), Tapis de course (durée, distance, pente).
-- **Progression** : exercices classés en *En progrès*, *Stable* et *À reprendre*, courbes par exercice (charge, volume, 1RM estimé, répétitions, durée, distance, vitesse).
-- **Séance guidée** : programmes, tapis d'échauffement en premier, poids pré-remplis, minuteur de repos automatique.
-- **Suggestion de charge** (surcharge progressive) et **records** avec badge PR.
-- **Historique** : volume par séance, poids levé, répétitions selon le poids, calendrier mensuel, notes de séance.
-- **Mon corps** : poids, taille, IMC et courbe de poids.
-- **Jusqu'à 3 comptes** par téléphone, données chiffrées localement.
-- **Synchronisation chiffrée de bout en bout** (option) : le serveur ne stocke qu'un bloc illisible.
-- **Thème** sombre, clair ou automatique ; animations respectant « Réduire les animations ».
+- **Logging** for machines, dumbbells, floor exercises and treadmill, with fields adapted to each type.
+- **Progress**: load, volume, estimated one-rep max, repetitions, duration, distance and speed over time.
+- **Next load suggestion** based on progressive overload, and detection of personal records.
+- **Guided sessions** from saved routines, with pre-filled loads and a rest timer.
+- **History**: charts, monthly calendar, session notes, body weight.
+- **Up to three accounts per device**, each encrypted with its own password.
+- **Optional synchronisation**, and **read-only sharing links** on which a coach can leave comments.
 
-## Structure du projet
+## Security design
 
-```
-index.html               Page de présentation (vidéo, accès à l'app)
-app.html                 L'application
-manifest.webmanifest     Nom, icône et couleurs pour l'écran d'accueil
-css/style.css            Styles (thèmes, composants, animations)
-js/config.js             Configuration (mode démo, version)
-js/theme-boot.js         Applique le thème avant l'affichage
-js/core.js               Utilitaires, thème
-js/data.js               Données de départ et validation des données entrantes
-js/crypto.js             Comptes locaux chiffrés (PBKDF2 + AES-GCM)
-js/domain.js             Exercices, groupes musculaires, mesures, records
-js/charts.js             Graphiques SVG
-js/views.js              Écrans Progrès, Historique, Records, Mon corps
-js/form.js               Formulaire d'ajout d'une série
-js/exercise.js           Fiche d'un exercice
-js/workout.js            Minuteur, programmes, séance en cours
-js/sync.js               Synchronisation Supabase (optionnelle)
-js/settings.js           Réglages
-js/app.js                Navigation, animations, verrou, démarrage
-assets/                  Icônes de l'application
-.htaccess                En-têtes de sécurité (hébergement Apache)
-supabase/schema.sql      Table et règles de sécurité pour Supabase
+```mermaid
+flowchart LR
+    subgraph Device
+        PW[Password] -->|PBKDF2| LK[Local key]
+        PH[Secret phrase] -->|PBKDF2| SK[Sync key]
+        LOG[Workout log] -->|AES-256-GCM, local key| LS[(localStorage)]
+        LOG -->|AES-256-GCM, sync key| BLOB[Encrypted block]
+    end
+    BLOB -->|HTTPS| DB[(Supabase<br/>row-level security)]
 ```
 
-Aucune dépendance, aucune étape de compilation : les fichiers sont servis tels quels. L'ordre des scripts dans `app.html` compte.
+- Keys are derived with PBKDF2-SHA-256 (250,000 iterations, random salt). AES-GCM also detects altered data.
+- The secret phrase is never sent. The server stores the salt, the initialisation vector and the ciphertext.
+- Each sharing link has its own random key, placed after the `#` of the URL, a part that browsers do not send to servers.
+- Everything read from storage, a backup or the server goes through a strict validation step (`normalize` in
+  [`js/data.js`](js/data.js)), and text is escaped before display. A Content Security Policy blocks external scripts.
+- After five wrong passwords, unlocking is blocked for 30 seconds, then for longer each time, up to 15 minutes.
 
-## Installer sur iPhone (GitHub Pages)
+The tests check these points: stored accounts are decrypted with a second implementation (Node's `crypto`), and browser
+tests search every request sent for the workout data, the phrase and the link key. The threat model and its limits are
+in [SECURITY.md](SECURITY.md) (French).
 
-1. Crée un dépôt GitHub (par ex. `more`) et envoie-y le contenu de ce dossier (voir plus bas).
-2. Dans le dépôt : **Settings → Pages → Build and deployment → Source : Deploy from a branch**, branche `main`, dossier `/ (root)`, puis **Save**.
-3. Après une minute, l'app est en ligne à l'adresse `https://<ton-pseudo>.github.io/more/`.
-4. Sur l'iPhone, ouvre cette adresse dans **Safari** → bouton **Partager** → **Sur l'écran d'accueil**.
-5. Ouvre toujours MORE depuis cette icône. Au premier lancement, crée ton compte (8 caractères minimum) et coche « Ajouter mes séances de départ » si tu veux retrouver tes séances d'octobre–novembre.
+The Supabase key in `js/config.js` is the *anon* key, which is meant to be public. Access is controlled by the
+row-level security rules in [`supabase/`](supabase).
 
-> Avec un compte GitHub gratuit, GitHub Pages exige un dépôt **public** : le code est visible, mais **tes données ne sont jamais dans le dépôt** (elles restent sur ton téléphone, chiffrées). Pour garder aussi le code privé, héberge le dépôt privé sur Cloudflare Pages ou Netlify (offres gratuites).
+## Run it locally
 
-### Envoyer le code sur GitHub
-
-**Sans ligne de commande** : sur github.com, *New repository* → nom `more` → *Create* → *uploading an existing file* → glisse **tout le contenu** du dossier (y compris `css/`, `js/`, `assets/`, `supabase/` et le fichier `.nojekyll`) → *Commit changes*.
-
-**Avec Git** :
+The browser's encryption functions require `https://` or `localhost`, so opening the file directly does not work.
 
 ```bash
-cd more
-git init
-git add .
-git commit -m "MORE V1"
-git branch -M main
-git remote add origin https://github.com/<ton-pseudo>/more.git
-git push -u origin main
+git clone https://github.com/iDevelopp/MORE.git
+cd MORE
+python3 -m http.server 8000     # then open http://localhost:8000
 ```
 
-## Synchronisation avec Supabase (optionnelle)
+As configured, the app connects to the author's Supabase project, where sign-ups are closed. To try it with a local
+account, empty `supabaseUrl` and `supabaseKey` in `js/config.js`.
 
-Sert à sauvegarder les données en ligne et à utiliser l'app sur plusieurs téléphones (toi et un ami, chacun son compte).
-
-1. Crée un projet gratuit sur [supabase.com](https://supabase.com) (région Europe conseillée).
-2. **SQL Editor** → colle le contenu de [`supabase/schema.sql`](supabase/schema.sql) → **Run**.
-3. **Authentication → URL Configuration** : mets l'adresse GitHub Pages de l'app dans *Site URL*.
-4. **Project Settings → API** : note l'adresse du projet (`https://xxxx.supabase.co`) et la clé **anon public**.
-5. Dans MORE : **Réglages → Synchronisation** → colle l'adresse et la clé, saisis ton e-mail, un mot de passe en ligne et une **phrase secrète** (12 caractères minimum) → **Créer le compte**, puis **Se connecter**. Ton ami fait de même sur son téléphone, avec sa propre phrase.
-6. Une fois vos deux comptes créés : **Authentication → Sign In / Providers → Email** → désactive **Allow new users to sign up**. Plus personne d'autre ne peut s'inscrire.
-7. Active la double authentification sur ton compte Supabase (le tableau de bord).
-
-La clé *anon public* est faite pour être visible : la protection repose sur les règles RLS du schéma (chacun ne lit et n'écrit que sa propre ligne) et sur la fermeture des inscriptions.
-
-### Chiffrement de bout en bout
-
-Avant chaque envoi, MORE chiffre le carnet **sur le téléphone** (AES-GCM 256 bits, clé dérivée de la phrase secrète par PBKDF2-SHA-256, 250 000 itérations). Supabase ne reçoit que `{ v, salt, iv, ct }` : ni l'administrateur du projet ni Supabase ne peuvent lire les séances. La phrase n'est jamais envoyée ; elle est gardée dans le compte local, lui-même chiffré.
-
-- **Mot de passe en ligne** : sert à se connecter, réinitialisable par e-mail.
-- **Phrase secrète** : sert à lire les données, **non récupérable**. À noter dans un gestionnaire de mots de passe.
-- Sur un nouveau téléphone : même e-mail, même mot de passe, **même phrase**.
-
-## Configuration
-
-`js/config.js` :
-
-| Clé | Rôle |
+| Key in `js/config.js` | Purpose |
 |---|---|
-| `demo` | `true` crée un compte de démonstration « Moi » (mot de passe `1234`) au premier lancement. **Laisser `false` en usage réel.** |
-| `version` | Numéro affiché dans les Réglages. |
-| `supabaseUrl` | Adresse du projet Supabase. Si renseignée avec `supabaseKey`, les utilisateurs n'ont plus à la saisir. |
-| `supabaseKey` | Clé **anon public** (legacy, commence par `eyJ…`). Elle peut être publique : la protection repose sur les règles RLS. Ne jamais mettre la clé `service_role`. |
-| `allowSignup` | `false` masque le bouton « Créer le compte » : inscriptions sur invitation uniquement. |
+| `demo` | `true` creates a demonstration account; keep `false` for real use |
+| `supabaseUrl`, `supabaseKey` | Project used for synchronisation; without them, accounts are local |
+| `allowSignup` | `false` hides the sign-up button |
 
-## Inviter des proches
+Deployment, Supabase setup and iPhone installation are described in the [French guide](docs/GUIDE.fr.md).
 
-1. Renseigne `supabaseUrl` et `supabaseKey` dans `js/config.js`, mets `allowSignup: false`, puis publie.
-2. Dans Supabase : **Authentication → Users → Add user → Create new user** (e-mail + mot de passe provisoire, *Auto Confirm User* coché). Transmets-lui ces identifiants.
-3. Il ouvre l'adresse de l'app, crée son compte MORE local, puis **Réglages → Synchronisation** : e-mail, mot de passe et **sa propre phrase secrète** → **Se connecter**.
-4. Laisse **Allow new users to sign up** désactivé : personne ne peut s'inscrire sans ton invitation.
+## Project structure
 
-Chacun a ses données chiffrées avec sa propre phrase : personne, toi compris, ne peut lire celles des autres.
+The pages load classic scripts that share one global scope, so their order in `app.html` matters.
 
-## Héberger ailleurs (alwaysdata, Apache…)
-
-Le site est statique : il suffit de copier les fichiers dans le dossier web (par SFTP ou `git pull`). Le fichier `.htaccess` fourni ajoute des en-têtes de sécurité que GitHub Pages ne permet pas (CSP avec `frame-ancestors`, HSTS, `X-Frame-Options`, redirection HTTPS, blocage de `.git`). Après un changement d'adresse, mettre à jour *Site URL* dans Supabase.
-
-## Développer en local
-
-```bash
-python3 -m http.server 8000
-# puis ouvrir http://localhost:8000
+```text
+index.html, app.html, suivi.html   landing page, application, shared progress page
+js/core.js                         utilities and theme
+js/data.js                         validation of incoming data, built-in routine
+js/crypto.js                       encrypted local accounts
+js/domain.js                       exercises, metrics, suggestions, records
+js/charts.js                       SVG charts
+js/sync.js                         synchronisation and sharing links
+js/views.js, form.js, exercise.js, workout.js, settings.js, app.js   screens
+js/suivi.js                        shared progress page
+supabase/                          database schema and security rules
+test/unit, test/e2e                tests
 ```
 
-Ne pas ouvrir `app.html` en double-cliquant (`file://`) : la politique de sécurité et le chiffrement exigent une adresse `http://localhost` ou `https://`.
+Files are referenced with `?v=` followed by the first 10 characters of their SHA-256, so that browsers fetch a new
+version when a file changes. A test fails, and gives the expected value, when one is out of date.
 
-## Sécurité
+## Tests and quality
 
-Résumé des protections et des limites dans [SECURITY.md](SECURITY.md).
+Node.js 22 or later is needed for development only.
 
-## Licence
+```bash
+npm ci
+npm run lint
+npm run coverage                    # unit tests with coverage thresholds
+npx playwright install chromium     # once
+npm run test:e2e                    # browser tests
+```
 
-Logiciel propriétaire, usage privé. Tous droits réservés. Fourni « tel quel », sans aucune garantie. Voir [LICENSE](LICENSE).
+- **Unit tests** cover utilities, validation, encryption, workout rules and charts: 99 % of lines and 93 % of branches
+  in those five files. CI requires at least 90 % and 85 %.
+- **Browser tests** cover account creation, locking, logging, guided sessions, synchronisation between two devices and
+  sharing. They replace Supabase with an in-memory server and never contact the real project.
+- The screens and `sync.js` are only covered by the browser tests, and are not included in the coverage figures.
+
+[GitHub Actions](.github/workflows/ci.yml) runs all of this on each pull request and on each push to `main`.
+
+## Known limitations
+
+- A lost password or secret phrase cannot be recovered: this follows from the encryption.
+- 250,000 PBKDF2 iterations is below OWASP's current recommendation of 600,000 for SHA-256.
+- Synchronisation keeps the most recent version of the whole log. Changes made on two offline devices are not merged.
+- There is no service worker, so the app needs a connection to open.
+- The SQL security rules are not covered by the automated tests.
+- Browser tests run in Chromium only, although the app mainly targets Safari on iPhone.
+
+## Possible improvements
+
+1. Raise the PBKDF2 iteration count, re-encrypting existing accounts at the next unlock.
+2. Merge entries by identifier when two devices have both changed.
+3. Add a service worker for offline opening.
+4. Convert the scripts to ES modules, to remove the shared global scope.
