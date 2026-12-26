@@ -1,0 +1,21 @@
+{
+  "name": "more",
+  "private": true,
+  "description": "Development tools only: the application itself has no dependency and no build step.",
+  "license": "SEE LICENSE IN LICENSE",
+  "scripts": {
+    "lint": "eslint .",
+    "test": "node --test 'test/unit/*.test.mjs'",
+    "coverage": "node --test --experimental-test-coverage --test-coverage-include='js/*.js' --test-coverage-lines=90 --test-coverage-branches=85 --test-coverage-functions=90 'test/unit/*.test.mjs'",
+    "test:e2e": "playwright test"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.60.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1"
+  }
+}
